@@ -21,7 +21,7 @@
   <a href="#overview">Overview</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#engineering-highlights">Engineering</a> ·
-  <a href="#my-contributions">My Contributions</a> ·
+  <a href="#team">Team</a> ·
   <a href="#quick-start">Quick Start</a>
 </p>
 
@@ -40,7 +40,7 @@ MIRAE ACE3는 질문을 **Policy · Tax/Payout · Product** 영역으로 나누�
 | **Product** | 상품 카탈로그 조회, 상품별 문서 검색, 위험·비용·전략 비교 |
 | **Evidence** | 답변에 사용한 문서 본문·출처·위치와 계산 결과 검증 |
 
-대회 참가 팀 프로젝트이며, 아래 시스템 설명은 **팀 전체 구현**을 다룹니다. 개인 담당 작업은 [My Contributions](#my-contributions)에 구분했습니다.
+대회 참가 팀 프로젝트이며, 아래 시스템 설명은 **팀 전체 구현**을 다룹니다. 팀 구성은 [Team](#team)에 있습니다.
 
 ## Architecture
 
@@ -67,20 +67,13 @@ CLOVA `bge-m3` dense embedding과 Kiwi 전처리를 적용한 BM25 sparse 검색
 
 ### 03. 숫자의 계산과 사용 조건을 함께 검증
 
-지원하는 계산은 Pydantic 입력 검증과 `Decimal` 기반 Python 함수로 처리합니다. Agent 경계에서는 입력값의 출처와 의미를 확인하고, 검증되지 않은 수치가 최종 답변에 새로 추가되는 경로를 차단하도록 개선했습니다.
+지원하는 계산은 Pydantic 입력 검증과 `Decimal` 기반 Python 함수로 처리합니다. 세액공제·연금 과세·분할 수령·퇴직급여·ISA 이전 기한 등은 계산 도구가 결과를 만들고, Tax/Payout Agent가 검색 근거와 함께 결론·조건·경고를 정리해 전달합니다.
 
-예를 들어, 특정 과세 기준을 다른 재원에 적용하는 오류와 계산 실패 후 새 숫자를 생성하는 문제를 회귀 테스트로 다뤘습니다. **PR #168의 특정 질문 10회 반복 검증에서는 미검증 숫자 유출이 0회로 기록되었습니다.** 전체 질의에 대한 정확도 보장이나 대회 점수는 아닙니다. [적용 조건 검증 #166 ↗](https://github.com/nayeon653/MIRAE_ACE3/pull/166) · [최종 응답 검증 #168 ↗](https://github.com/nayeon653/MIRAE_ACE3/pull/168)
+## Team
 
-## My Contributions
+**미래ace3** · 제10회 미래에셋증권 AI Festival 연금 Agent 부문
 
-**[@nayeon653](https://github.com/nayeon653)** · 아래는 본인 명의로 병합된 PR을 근거로 정리한 담당 작업입니다.
-
-| 담당 영역 | 구현·개선한 내용 | 근거 |
-|---|---|---|
-| **Document Pipeline** | 파싱 품질 검증, 상품설명서 정규화·청킹, 연금 참고자료와 통합 코퍼스 구성 | [#26](https://github.com/nayeon653/MIRAE_ACE3/pull/26) · [#36](https://github.com/nayeon653/MIRAE_ACE3/pull/36) · [#40](https://github.com/nayeon653/MIRAE_ACE3/pull/40) |
-| **Calculation Tools** | 세액공제·연금 과세·분할 수령·퇴직급여·ISA 이전 기한 등 계산 경로 구현 | [#126](https://github.com/nayeon653/MIRAE_ACE3/pull/126) · [#127](https://github.com/nayeon653/MIRAE_ACE3/pull/127) · [#131](https://github.com/nayeon653/MIRAE_ACE3/pull/131) · [#135](https://github.com/nayeon653/MIRAE_ACE3/pull/135) · [#138](https://github.com/nayeon653/MIRAE_ACE3/pull/138) |
-| **Tax/Payout Evaluation** | 기준 성능·실패 유형 확인, 계산 도구 및 도메인 경계 개선 | [#107](https://github.com/nayeon653/MIRAE_ACE3/pull/107) · [#111](https://github.com/nayeon653/MIRAE_ACE3/pull/111) |
-| **Numeric Validation** | 과세 기준의 적용 범위 검증, 계산 실패 후 미검증 숫자 생성 차단, 최종 응답 회귀 테스트 | [#164](https://github.com/nayeon653/MIRAE_ACE3/pull/164) · [#166](https://github.com/nayeon653/MIRAE_ACE3/pull/166) · [#168](https://github.com/nayeon653/MIRAE_ACE3/pull/168) |
+[@jhpark324](https://github.com/jhpark324) · [@nayeon653](https://github.com/nayeon653) · [@2Aronggg](https://github.com/2Aronggg)
 
 ## Tech Stack
 
