@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="620" viewBox="0 0 960 620" role="img" aria-labelledby="title desc">
+  <title id="title">MIRAE ACE3 logical architecture</title>
+  <desc id="desc">A supervisor routes questions to Policy, Tax/Payout, and Product agents. They use search and calculation tools before response validation. This is a simplified logical overview, not the exact execution graph.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#9B6C48"/></marker></defs>
+  <rect width="960" height="620" rx="20" fill="#F7F9FC"/>
+  <g font-family="Arial, sans-serif" text-anchor="middle">
+    <text x="480" y="39" font-size="14" fill="#576B86" letter-spacing="2">SIMPLIFIED LOGICAL ARCHITECTURE</text>
+    <rect x="300" y="62" width="360" height="44" rx="9" fill="#E7EDF5"/>
+    <text x="480" y="90" fill="#172943" font-size="17">Question · GET /answer</text>
+    <rect x="300" y="130" width="360" height="64" rx="12" fill="#172943"/>
+    <text x="480" y="156" fill="#FFFFFF" font-size="20" font-weight="700">Main Supervisor</text>
+    <text x="480" y="179" fill="#C6D5E6" font-size="14">HyperCLOVA X HCX-007</text>
+    <g fill="#FFF0E3" stroke="#C67C44">
+      <rect x="55" y="235" width="250" height="62" rx="10"/>
+      <rect x="355" y="235" width="250" height="62" rx="10"/>
+      <rect x="655" y="235" width="250" height="62" rx="10"/>
+    </g>
+    <g fill="#172943" font-size="20" font-weight="700">
+      <text x="180" y="273">Policy</text><text x="480" y="273">Tax / Payout</text><text x="780" y="273">Product</text>
+    </g>
+    <g fill="#FFFFFF" stroke="#9BAEC5">
+      <rect x="55" y="348" width="310" height="108" rx="10"/>
+      <rect x="390" y="348" width="230" height="108" rx="10"/>
+      <rect x="645" y="348" width="260" height="108" rx="10"/>
+    </g>
+    <g fill="#172943" font-size="18" font-weight="700">
+      <text x="210" y="378">SearchService</text><text x="505" y="378">Python Tools</text><text x="775" y="378">Product Tools</text>
+    </g>
+    <g fill="#52667F" font-size="14">
+      <text x="210" y="407">Qdrant · bge-m3 + BM25 · RRF</text><text x="210" y="432">Document scope + evidence filtering</text>
+      <text x="505" y="407">Input validation</text><text x="505" y="432">Decimal arithmetic</text>
+      <text x="775" y="407">Catalog lookup</text><text x="775" y="432">Document comparison</text>
+    </g>
+    <rect x="160" y="505" width="640" height="68" rx="12" fill="#172943"/>
+    <text x="480" y="534" fill="#FFFFFF" font-size="19" font-weight="700">Result Validation &amp; Answer Composition</text>
+    <text x="480" y="558" fill="#FFB77D" font-size="15">Answer + Cited Evidence</text>
+    <text x="480" y="601" fill="#64748B" font-size="13">Agents use tools and return results to the supervisor; exact control flow is documented in Agent Graphs.</text>
+  </g>
+  <g fill="none" stroke="#9B6C48" stroke-width="1.6" marker-end="url(#arrow)">
+    <path d="M480 106V128"/>
+    <path d="M480 194V215H180V233"/><path d="M480 194V233"/><path d="M480 194V215H780V233"/>
+    <path d="M180 297V324H210V346"/><path d="M480 297V324H210V346"/><path d="M780 297V324H210V346"/>
+    <path d="M180 297V324H505V346"/><path d="M480 297V324H505V346"/><path d="M780 297V324H505V346"/>
+    <path d="M905 266H932V402H907"/>
+    <path d="M210 456V480H480V503"/><path d="M505 456V480H480V503"/><path d="M775 456V480H480V503"/>
+  </g>
+</svg>
