@@ -1,244 +1,160 @@
-# -ace3
+<p align="center">
+  <img src="assets/hero.svg" width="100%" alt="MIRAE ACE3 — Pension AI Agent. AI Festival 2026 team project." />
+</p>
 
-private 레포입니다.
+<h1 align="center">MIRAE ACE3 · Pension AI Agent</h1>
 
-제10회 2026 미래에셋증권 AI Festival — 배정 주제 "연금 Agent".
-연금 상품·제도·세제 문서를 근거로 자연어 질의에 답하는 AI Agent와,
-주최측이 GET으로 호출할 평가용 API 서버를 만든다.
+<p align="center">
+  <strong>연금 질문에 문서 근거와 계산 결과를 함께 제시하는 AI Agent</strong><br />
+  제10회 미래에셋증권 AI Festival · 연금 Agent 부문 · 미래ace3
+</p>
 
-## 스캐폴딩 직후 실행 명령 (관리자 1회)
+<p align="center">
+  <img src="https://img.shields.io/badge/Python_3.12-3776AB?style=flat-square&amp;logo=python&amp;logoColor=white" alt="Python 3.12" />
+  <img src="https://img.shields.io/badge/HyperCLOVA_X-03C75A?style=flat-square&amp;logo=naver&amp;logoColor=white" alt="HyperCLOVA X" />
+  <img src="https://img.shields.io/badge/LangGraph-1C3C3C?style=flat-square&amp;logo=langgraph&amp;logoColor=white" alt="LangGraph" />
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&amp;logo=fastapi&amp;logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/Qdrant-DC244C?style=flat-square&amp;logo=qdrant&amp;logoColor=white" alt="Qdrant" />
+</p>
+
+<p align="center">
+  <a href="#overview">Overview</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#engineering-highlights">Engineering</a> ·
+  <a href="#my-contributions">My Contributions</a> ·
+  <a href="#quick-start">Quick Start</a>
+</p>
+
+## Overview
+
+연금 질문은 제도 설명, 과세 조건, 실제 금액 계산, 상품 비교가 함께 필요한 경우가 많습니다.
+MIRAE ACE3는 질문을 **Policy · Tax/Payout · Product** 영역으로 나누고, 문서 검색과 Python 도구의 결과를 조합해 답변하는 API 서비스입니다.
+
+**계산 도구가 지원하는 항목은 Python으로 계산하고, 답변에 사용한 문서 근거를 함께 반환합니다.**
+필수 조건이 부족하면 임의의 값을 채우지 않고 확인할 조건과 조건별 판단을 안내합니다.
+
+| 영역 | 구현한 기능 |
+|---|---|
+| **Policy** | 가입·이전·중도인출 등 연금 제도와 절차 확인 |
+| **Tax / Payout** | 세액공제, 수령한도, 인출 과세, 퇴직급여 관련 검색과 계산 |
+| **Product** | 상품 카탈로그 조회, 상품별 문서 검색, 위험·비용·전략 비교 |
+| **Evidence** | 답변에 사용한 문서 본문·출처·위치와 계산 결과 검증 |
+
+대회 참가 팀 프로젝트이며, 아래 시스템 설명은 **팀 전체 구현**을 다룹니다. 개인 담당 작업은 [My Contributions](#my-contributions)에 구분했습니다.
+
+## Architecture
+
+<p align="center">
+  <img src="assets/architecture.svg" width="100%" alt="Main Supervisor가 Policy, Tax/Payout, Product Agent를 조정하고 문서 검색·계산 도구의 결과를 검증해 답변하는 구조" />
+</p>
+
+위 그림은 읽기 쉽게 단순화한 논리 구조입니다. 실제 실행 그래프와 세부 계약은 [Agent Graphs](https://github.com/nayeon653/MIRAE_ACE3/blob/main/docs/architecture/agent-graphs.md)에 정리되어 있습니다.
+
+오프라인에서는 **문서 → Docling 파싱/OCR → 정규화·청킹 → 인덱싱**으로 검색 자료를 준비합니다.
+온라인에서는 Domain Agent별 문서 접근 범위를 제한하고, 검색된 원문 청크와 도구 결과를 검증한 뒤 응답을 조립합니다.
+
+## Engineering Highlights
+
+### 01. 검색 전에 문서의 구조와 누락부터 확인
+
+PDF·DOCX 등 형식이 다른 자료를 공통 청크 형식으로 정규화했습니다. OCR 잡음, FAQ와 일반 본문이 섞인 문서, 자동 파싱 실패 문서를 별도로 처리하고, 원본 대비 누락·중복을 검증했습니다.
+
+**PR #40의 통합 기록:** 연금 참고자료 58개를 점검하고, 참고자료 청크 782개와 상품설명서 청크 18,995개를 합쳐 **19,777개 청크**를 구성했습니다. 이 수치는 해당 PR 당시의 전처리 산출물이며, 검색 정확도나 현재 운영 DB 크기를 의미하지 않습니다. [구현·검증 기록 ↗](https://github.com/nayeon653/MIRAE_ACE3/pull/40)
+
+### 02. 문장 의미와 키워드를 함께 검색
+
+CLOVA `bge-m3` dense embedding과 Kiwi 전처리를 적용한 BM25 sparse 검색을 Qdrant에서 결합합니다. 결과는 RRF로 통합하고, SearchService가 검색 경로와 근거 정제를 담당합니다. Policy·Tax/Payout은 연금 참고자료, Product는 상품 문서를 검색합니다. [검색 설계 ↗](https://github.com/nayeon653/MIRAE_ACE3/blob/main/docs/qdrant-retrieval-spec.md)
+
+### 03. 숫자의 계산과 사용 조건을 함께 검증
+
+지원하는 계산은 Pydantic 입력 검증과 `Decimal` 기반 Python 함수로 처리합니다. Agent 경계에서는 입력값의 출처와 의미를 확인하고, 검증되지 않은 수치가 최종 답변에 새로 추가되는 경로를 차단하도록 개선했습니다.
+
+예를 들어, 특정 과세 기준을 다른 재원에 적용하는 오류와 계산 실패 후 새 숫자를 생성하는 문제를 회귀 테스트로 다뤘습니다. **PR #168의 특정 질문 10회 반복 검증에서는 미검증 숫자 유출이 0회로 기록되었습니다.** 전체 질의에 대한 정확도 보장이나 대회 점수는 아닙니다. [적용 조건 검증 #166 ↗](https://github.com/nayeon653/MIRAE_ACE3/pull/166) · [최종 응답 검증 #168 ↗](https://github.com/nayeon653/MIRAE_ACE3/pull/168)
+
+## My Contributions
+
+**[@nayeon653](https://github.com/nayeon653)** · 아래는 본인 명의로 병합된 PR을 근거로 정리한 담당 작업입니다.
+
+| 담당 영역 | 구현·개선한 내용 | 근거 |
+|---|---|---|
+| **Document Pipeline** | 파싱 품질 검증, 상품설명서 정규화·청킹, 연금 참고자료와 통합 코퍼스 구성 | [#26](https://github.com/nayeon653/MIRAE_ACE3/pull/26) · [#36](https://github.com/nayeon653/MIRAE_ACE3/pull/36) · [#40](https://github.com/nayeon653/MIRAE_ACE3/pull/40) |
+| **Calculation Tools** | 세액공제·연금 과세·분할 수령·퇴직급여·ISA 이전 기한 등 계산 경로 구현 | [#126](https://github.com/nayeon653/MIRAE_ACE3/pull/126) · [#127](https://github.com/nayeon653/MIRAE_ACE3/pull/127) · [#131](https://github.com/nayeon653/MIRAE_ACE3/pull/131) · [#135](https://github.com/nayeon653/MIRAE_ACE3/pull/135) · [#138](https://github.com/nayeon653/MIRAE_ACE3/pull/138) |
+| **Tax/Payout Evaluation** | 기준 성능·실패 유형 확인, 계산 도구 및 도메인 경계 개선 | [#107](https://github.com/nayeon653/MIRAE_ACE3/pull/107) · [#111](https://github.com/nayeon653/MIRAE_ACE3/pull/111) |
+| **Numeric Validation** | 과세 기준의 적용 범위 검증, 계산 실패 후 미검증 숫자 생성 차단, 최종 응답 회귀 테스트 | [#164](https://github.com/nayeon653/MIRAE_ACE3/pull/164) · [#166](https://github.com/nayeon653/MIRAE_ACE3/pull/166) · [#168](https://github.com/nayeon653/MIRAE_ACE3/pull/168) |
+
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| Language & API | Python 3.12 · FastAPI · Pydantic |
+| Agent | HyperCLOVA X HCX-007 · LangChain · LangGraph |
+| Retrieval | CLOVA bge-m3 · Kiwi · BM25 · Qdrant · RRF |
+| Document Processing | Docling · OCR · 정규화·청킹 파이프라인 |
+| Calculation | Python · Decimal · 명시적으로 등록된 계산 함수 |
+| Quality & Packaging | pytest · Ruff · mypy · uv |
+
+## Quick Start
+
+Python 3.12와 `uv`, CLOVA Studio API 키, 문서가 적재된 Qdrant 환경이 필요합니다.
+**원본 문서·전처리 산출물·벡터 DB는 저장소에 포함되지 않으므로, clone만으로 전체 답변 서비스를 재현할 수는 없습니다.**
 
 ```bash
-chmod +x .githooks/*
-git config core.hooksPath .githooks
-```
-
-## 팀원 3인 — clone 직후 각자 1회 실행 (필수)
-
-```bash
-git clone <repo-url>
-cd -ace3
-
-# 1. 훅 경로 설정 (또는 make hooks)
-git config core.hooksPath .githooks
-chmod +x .githooks/*
-
-# 2. 커밋 작성자 정보 — GitHub 등록 메일과 반드시 일치시킬 것
-git config user.name "<이름 또는 GitHub id>"
-git config user.email "<GitHub에 등록된 메일>"
-
-# 3. 개발 환경 (Python 3.12, uv 필요: https://docs.astral.sh/uv/)
+git clone https://github.com/nayeon653/MIRAE_ACE3.git
+cd MIRAE_ACE3
 uv sync --dev
-cp .env.example .env        # 값 채워넣기 (절대 커밋 금지)
+cp .env.example .env
 ```
 
-## 아키텍처 요약
-
-```
-[오프라인 문서 준비]
-문서(PDF/DOCX/XLSX/PPTX)
-  → tools/docling_parser(파싱/OCR)
-  → data/processed/docling
-  → ingest(정규화)
-  → retrieval(인덱싱)
-
-[서비스 요청]
-GET /answer → api(FastAPI) → agent(라우터/도구 오케스트레이션)
-                                ├→ retrieval(검색)
-                                ├→ rules(결정론적 세제 계산)
-                                └→ prompts + HyperCLOVA X
-                                   (모든 생성 LLM 역할: HCX-007, Thinking none;
-                                    검색 임베딩: bge-m3)
-```
-
-원칙: **계산은 코드가, 설명은 LLM이 한다.** 세액공제 한도·세율 등 확정
-수치는 `pension_agent/rules/`의 결정론적 함수에서만 나오며, LLM은 의도 분류·
-근거 요약·조건 분기 설명만 담당한다. 자세한 원칙은 [`PROJECT_RULES.md`](PROJECT_RULES.md)
-참고.
-
-모듈 의존성은 HTTP 인터페이스에서 도메인 모듈 방향으로만 흐릅니다.
-
-```text
-api → agent → retrieval
-          ├→ rules
-          └→ prompts
-
-ingest → retrieval
-```
-
-`core`는 공용 타입·프로토콜·예외만 제공하고, `config`는 설정 로딩과 기본값을
-담습니다. 운영 경로인 `api`와 `agent`는 오프라인 파싱 모듈인 `ingest`를 import하지
-않습니다. Docling 파서는 API 환경과 의존성을 섞지 않도록 자체 잠금 환경을 가진
-저장소 내부 오프라인 도구로 실행합니다.
-
-## 빠른 시작
-
-```bash
-make setup   # 런타임 + 개발 의존성 설치
-make check   # Ruff 린트·포맷 + mypy 타입 검사 + pytest
-make build   # wheel + source distribution 빌드
-make agent-graph  # 전체 Agent 그래프 문서와 PNG 생성
-
-make qdrant-up     # 로컬 Qdrant 실행
-make qdrant-check  # readiness + Python 클라이언트 연결 확인
-make qdrant-down   # 로컬 Qdrant 종료 (데이터 유지)
-make qdrant-index-validate  # 적재 입력 전체 검증(외부 API 호출 없음)
-
-make setup-parser  # Docling 파서 전용 환경 설치
-make parser-test   # 파서 단위 테스트
-```
-
-### Agent 실험 노트북
-
-팀이 공유하는 실험 노트북은 역할별로 분리한다.
-
-- [`notebooks/search/search_service_playground.ipynb`](notebooks/search/search_service_playground.ipynb):
-  Search Service의 검색과 라우팅을 단독으로 확인한다.
-- [`notebooks/agent/policy_agent_playground.ipynb`](notebooks/agent/policy_agent_playground.ipynb):
-  Policy Agent의 제도·이전 판단, 누락 조건과 최종 DomainResult를 확인한다.
-- [`notebooks/agent/tax_payout_agent_playground.ipynb`](notebooks/agent/tax_payout_agent_playground.ipynb):
-  Tax/Payout Agent의 과세·수령 판단과 숫자 계산 보호 경계를 확인한다.
-- [`notebooks/agent/product_agent_playground.ipynb`](notebooks/agent/product_agent_playground.ipynb):
-  Product Agent의 상품 후보 식별, 상품별 문서 검색과 최종 DomainResult를 확인한다.
-- [`notebooks/agent/main_agent_playground.ipynb`](notebooks/agent/main_agent_playground.ipynb):
-  Main Supervisor부터 Domain Agent와 최종 5개 응답 필드까지 전체 경로를 확인한다.
-
-저장소 루트의 `.env`에 CLOVA Studio와 Qdrant 연결 정보를 설정하고,
-루트에서 다음 명령으로 JupyterLab을 실행한다.
-
-```bash
-uv sync --locked --group notebook
-uv run --locked --group notebook jupyter lab
-```
-
-노트북에는 API key나 `.env` 내용을 기록하지 않는다. 커밋 전에는 모든 셀의
-출력을 제거하고, 반복 평가 로직은 `evals/`나 `tests/`로 옮긴다.
-
-로컬 Qdrant의 대시보드, 연결 주소, 데이터 유지와 초기화 방법은
-[`docs/operations/qdrant-local.md`](docs/operations/qdrant-local.md)를 따른다.
-Qdrant Cloud에 CLOVA `bge-m3` 임베딩을 적재하는 검증·샘플·전체 실행 절차는
-[`docs/operations/qdrant-indexing.md`](docs/operations/qdrant-indexing.md)를 따른다.
-
-`.env`에 CLOVA Studio 연결 정보를 설정한 뒤 FastAPI 서버를 로컬에서 실행합니다.
-Uvicorn 기본값인 `127.0.0.1:8000`을 사용하므로 별도 host와 port 옵션은 필요하지
-않습니다.
+`.env`의 CLOVA Studio 및 Qdrant 연결값을 설정한 뒤 실행합니다. Windows PowerShell에서는 `cp` 대신 `Copy-Item .env.example .env`를 사용할 수 있습니다.
 
 ```bash
 uv run uvicorn pension_agent.api.app:app --env-file .env
 ```
 
-`--env-file .env`는 로컬 설정을 Uvicorn 서버 프로세스의 환경변수로 주입한다.
-`ClovaStudioConnection`은 Pydantic Settings로 `.env`를 직접 읽지만, LangSmith 기본
-tracing은 프로세스 환경의 `LANGSMITH_*`를 읽으므로 이 옵션이 필요하다.
-
-로컬에서는 `DEPLOY_COMMIT_SHA`를 생략해도 되며 `/health`에 `unknown`으로 표시됩니다.
-
-LangSmith tracing은 기본적으로 꺼져 있습니다. 개발자가 개인 무료 계정의 환경변수를
-로컬에 등록해 활성화하면 일반 `/answer` 요청을 포함한 모든 Agent 실행을 추적합니다.
-개인 계정·project 설정과 활성화 방법은
-[`docs/operations/langsmith-tracing.md`](docs/operations/langsmith-tracing.md)를 따릅니다.
-서버 시작 과정에서 역할별 HCX-007 비추론 모델, bge-m3, Qdrant, 결정론적 `SearchService`,
-Domain Agent 3종, Main Supervisor와 `AnswerService`를 프로세스당 한 번 조립하고 모든 `/answer`
-요청에서 재사용합니다. 온라인 경로는 HCX, query embedding과 Qdrant까지 native async로
-실행하며 프로세스 단위 동시성 상한과 요청 전체 deadline을 적용합니다.
-
-운영 확인용 `GET /health`는 LLM이나 검색 시스템을 호출하지 않습니다. 평가용
-`GET /answer`의 정확한 요청·응답과 오류 계약은
-[`docs/specs/api.md`](docs/specs/api.md)를 참고하세요. 로컬 확인, 배포 실행, 환경변수와
-문제 해결 방법은 [`API 서버 실행과 확인`](docs/operations/api-server.md)에 있습니다.
-
-PR과 `main` 브랜치 push에는 Python 3.12 기반 Backend CI가 실행되며,
-`make check`와 패키지 빌드·설치 가능 여부를 검증합니다.
-
-Docling 오프라인 파싱 스크립트와 FastAPI 평가 실행 진입점이 제공됩니다. 제품 검색과
-평가 하네스는 각 기능을 구현하는 PR에서 함께 추가합니다.
-
-### HyperCLOVA X 설정
-
-Main Supervisor, Policy·Tax/Payout·Product Domain Agent와 Product Catalog Planner를
-포함한 모든 생성 LLM 역할에 HCX-007 비추론 모드를 사용합니다. 검색 임베딩
-전용 `bge-m3`는 생성 모델 통일 범위에 포함하지 않습니다. 선택 배경과 영향은
-[`모든 생성 LLM 역할을 HCX-007 비추론 모드로 통일`](docs/decisions/20260905-all-generation-hcx-007.md)에
-기록합니다. 모델명, Thinking, 생성 토큰 수, temperature, timeout과 retry는 환경변수가 아니라
-[`pension_agent/config/hcx.py`](pension_agent/config/hcx.py)의 불변 config에서 버전
-관리합니다. HCX-007의 Function Calling 구간은 모두 Thinking을 `none`으로 고정합니다.
-후속 검증 결과에 따라 HyperCLOVA X 범위 안에서 config와 결정 기록을 변경할 수 있습니다.
-
-Pydantic Settings가 로컬 `.env` 또는 프로세스 환경에서 인증·연결 정보만 읽습니다.
-
-```dotenv
-CLOVASTUDIO_API_KEY=<발급받은 API 키>
-CLOVASTUDIO_API_BASE_URL=https://clovastudio.stream.ntruss.com/v1/openai
+```bash
+curl --fail http://127.0.0.1:8000/health
+curl --fail --get http://127.0.0.1:8000/answer \
+  --data-urlencode 'question_id=DEMO-001' \
+  --data-urlencode 'question=연금계좌를 이전할 수 있나요?'
 ```
 
-애플리케이션 조립 경계에서는 환경 설정을 읽은 뒤 Factory가 만든 역할별 모델을 Main
-Supervisor와 Domain Agent에 주입합니다.
+`/health`는 서버 상태를 확인하며, `/answer`는 실제 모델·검색 API를 호출합니다. 위 명령은 호출 형식 예시이며 실행 결과나 서비스 성능을 나타내지 않습니다. [환경 설정·실행 문서 ↗](https://github.com/nayeon653/MIRAE_ACE3/blob/main/docs/operations/api-server.md)
 
-```python
-from pension_agent.agent.model_factory import create_chat_clovax
-from pension_agent.agent.orchestration import create_main_supervisor
-from pension_agent.config import MAIN_SUPERVISOR_HCX_CONFIG, ClovaStudioConnection
+<details>
+<summary><strong>개발 검증 명령</strong></summary>
 
-connection = ClovaStudioConnection()
-model = create_chat_clovax(
-    config=MAIN_SUPERVISOR_HCX_CONFIG,
-    connection=connection,
-)
-supervisor = create_main_supervisor(model=model, tools=domain_tools)
+```bash
+make check         # Ruff · mypy · pytest
+make build         # Python 배포 패키지
+make parser-test   # 별도 Docling 파서 환경 테스트
 ```
 
-## 디렉토리 구조
+Make 타깃을 사용하려면 `make`가 필요합니다. 파서 환경은 `make setup-parser`로 별도 설치합니다. 세부 실행 범위는 [Makefile](https://github.com/nayeon653/MIRAE_ACE3/blob/main/Makefile)을 참고하세요. README 개편 과정에서는 제품 테스트나 유료 모델 호출을 새로 실행하지 않았습니다.
 
-| 디렉토리 | 내용 |
+</details>
+
+## Limitations
+
+- 질문 표현에 따라 라우팅과 검색 결과가 달라질 수 있으며, 도메인이 호출되지 않거나 도구 실행이 완료되지 않는 사례가 남아 있습니다.
+- 문서 근거와 수치 적용 조건의 검증 범위는 전체 연금 제도를 포괄하지 않습니다.
+- 지원되는 계산은 도구를 우선 사용하며, 제한적인 LLM fallback 조건은 [프로젝트 규칙](https://github.com/nayeon653/MIRAE_ACE3/blob/main/PROJECT_RULES.md)에 정의되어 있습니다.
+- 위 검증 수치는 각 PR에 기록된 특정 시점·사례의 결과입니다. 대회 순위, 전체 정확도, 현재 운영 상태는 별도 확인이 필요합니다.
+
+## Documentation
+
+| 읽고 싶은 내용 | 문서 |
 |---|---|
-| `pension_agent/ingest/` | 파싱 artifact 검증·정규화·retrieval 연계 |
-| `pension_agent/retrieval/` | 청킹·임베딩·검색 |
-| `pension_agent/agent/` | 에이전트별 모듈, 공용 계약, 오케스트레이션 |
-| `pension_agent/prompts/` | 실행 주체별 프롬프트 리소스 |
-| `pension_agent/rules/` | 세제 계산기 (결정론적) |
-| `pension_agent/api/` | FastAPI 라우트·스키마·HTTP 예외 변환 |
-| `pension_agent/core/` | 공용 타입·프로토콜·예외 |
-| `pension_agent/config/` | 설정 로더와 안전한 런타임 기본값 |
-| `tools/docling_parser/` | 고정 로컬/NAVER OCR 프로필을 제공하는 오프라인 파싱 도구 |
-| `infra/` | Docker·배포·모니터링 |
-| `data/` | 원본·중간 산출물·검색 인덱스 (Git 제외) |
-| `evals/questions/` | 평가 질의셋 |
-| `evals/harness/` | 평가 실행기 |
-| `docs/` | 컨벤션, 결정 기록, 실험 로그, API 명세, 제안서 |
-| `tests/` | 테스트 |
+| 전체 Agent 실행 구조 | [Agent Graphs](https://github.com/nayeon653/MIRAE_ACE3/blob/main/docs/architecture/agent-graphs.md) |
+| API 요청·응답 계약 | [API Specification](https://github.com/nayeon653/MIRAE_ACE3/blob/main/docs/specs/api.md) |
+| 계산 도구와 입력 검증 | [Calculation Service](https://github.com/nayeon653/MIRAE_ACE3/blob/main/docs/specs/components/calculation-service.md) |
+| 문서 파싱·검색 데이터 준비 | [Document Processing](https://github.com/nayeon653/MIRAE_ACE3/blob/main/docs/operations/document-parsing.md) · [Qdrant Indexing](https://github.com/nayeon653/MIRAE_ACE3/blob/main/docs/operations/qdrant-indexing.md) |
+| 실험·평가 자료 | [Evaluation](https://github.com/nayeon653/MIRAE_ACE3/tree/main/evals) · [Notebooks](https://github.com/nayeon653/MIRAE_ACE3/tree/main/notebooks) |
 
-`pension_agent/agent/`는 실행 책임별 모듈로 나눈다.
+<details>
+<summary><strong>About AI Festival</strong></summary>
 
-| 경로 | 책임 |
-|---|---|
-| `contracts/` | Main·Domain·API가 공유하는 입출력 계약 |
-| `orchestration/` | Main Supervisor, 상태, Domain Tool Adapter, 실행 서비스 |
-| `search/` | 규칙 Router, SearchService, EvidenceFilter, 검색 Port·스키마 |
-| `policy/` | 업무·제도 Domain Agent |
-| `tax_payout/` | 세제·수령 Domain Agent |
-| `product/` | 상품·운용 Domain Agent |
+미래에셋증권과 네이버클라우드가 공동 개최한 제10회 AI Festival의 연금 Agent 주제로 개발했습니다. 대회 소개는 [주최사 공식 웹진](https://webzine.securities.miraeasset.com/webzine2611/vol2611_page31.php), 모집 포스터는 [대학내일 공모전 안내](https://www.univ20.com/ContestCalendar/Detail/1315)에서 볼 수 있습니다.
 
-구체 Domain Agent의 선택과 Tool 등록은 `pension_agent/agent/runtime.py`에서 수행한다.
-`orchestration`은 구체 Domain Agent를 import하지 않으며, Domain Agent끼리도 직접
-의존하지 않는다. `SearchService`는 저장소 구현 대신 `ChunkRetriever` Port에 의존하고,
-온라인에서는 `retrieval/AsyncQdrantChunkRetriever`가 Qdrant 접근을 구현한다.
-Policy와 Tax/Payout은 `pension_reference`, Product는 `fund_prospectus` 문서군만
-검색하도록 Domain별 `Permission`을 검색 실행에 전달한다. `SearchRouter`는 LLM 호출 없이
-전체·문서 범위·청크 직접 조회 중 하나를 선택하고, `EvidenceFilter`는 중복·탐색 전용 청크를
-제거한다. `SearchService`는 검증된 원문 청크를 반환하며, Domain Agent가 그중 결론에 실제로
-사용한 청크 ID만 최종 근거로 제출한다.
+상단 배너는 이 저장소를 위한 자체 제작 그래픽이며, 주최사의 공식 홍보물이 아닙니다.
 
-## 더 읽기
-
-- [`PROJECT_RULES.md`](PROJECT_RULES.md) — 절대 원칙, 컨벤션 요약, 모듈 의존성 방향
-- [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md) — 도구별 공통 정책 진입점
-- [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) — 브랜치·커밋·PR·리뷰·태그 규칙 전문
-- [`docs/decisions/`](docs/decisions/README.md) — 아키텍처·프로세스 결정 기록
-- [`docs/specs/README.md`](docs/specs/README.md) — Agent별 현재 구현 스펙과 평가용 API 명세
-- [`docs/qdrant-retrieval-spec.md`](docs/qdrant-retrieval-spec.md) — Qdrant 저장·검색 계약 진입점
-- [`docs/operations/api-server.md`](docs/operations/api-server.md) — API 서버 로컬 실행·배포·문제 해결
-- [`docs/operations/agent-graph-visualization.md`](docs/operations/agent-graph-visualization.md) — 전체 Agent 그래프 생성·검수
-- [`docs/operations/qdrant-local.md`](docs/operations/qdrant-local.md) — 로컬 Qdrant 실행·연결·데이터 관리
-- [`docs/operations/qdrant-indexing.md`](docs/operations/qdrant-indexing.md) — 청크 검증·임베딩·Qdrant 적재·재시작
-- [`docs/operations/document-parsing.md`](docs/operations/document-parsing.md) — Docling 실행·저장·검수 정책
-- [`SUBMISSION.md`](SUBMISSION.md) — 제출물 체크리스트 및 마감
+</details>
